@@ -1,0 +1,250 @@
+"use client";
+
+import { useState, useRef } from "react";
+import { WheelEntry } from "@/lib/weighting";
+
+interface NameListProps {
+  entries: WheelEntry[];
+  onAdd: (names: string[]) => void;
+  onRemove: (id: string) => void;
+  onShuffle: () => void;
+  onReset: () => void;
+  onClear: () => void;
+  disabled: boolean;
+}
+
+export default function NameList({
+  entries,
+  onAdd,
+  onRemove,
+  onShuffle,
+  onReset,
+  onClear,
+  disabled,
+}: NameListProps) {
+  const [inputValue, setInputValue] = useState("");
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkValue, setBulkValue] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = inputValue.trim();
+    if (!trimmed) return;
+    onAdd([trimmed]);
+    setInputValue("");
+    inputRef.current?.focus();
+  };
+
+  const handleBulkAdd = () => {
+    const names = bulkValue
+      .split(/[\n,]+/)
+      .map((n) => n.trim())
+      .filter(Boolean);
+    if (names.length > 0) {
+      onAdd(names);
+      setBulkValue("");
+      setShowBulk(false);
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const text = e.clipboardData.getData("text");
+    if (text.includes("\n") || text.includes(",")) {
+      e.preventDefault();
+      const names = text
+        .split(/[\n,]+/)
+        .map((n) => n.trim())
+        .filter(Boolean);
+      onAdd(names);
+      setInputValue("");
+    }
+  };
+
+  return (
+    <div className="w-full animate-fade-in-up" style={{ animationDelay: "150ms" }}>
+      <div className="flex items-center justify-between mb-4">
+        <h2
+          className="font-display font-bold text-haven-navy tracking-tight"
+          style={{ fontSize: "clamp(18px, 2.5vw, 24px)" }}
+        >
+          Participants
+        </h2>
+        <span
+          className="text-haven-storm text-sm tabular-nums"
+          style={{ fontVariantNumeric: "tabular-nums" }}
+        >
+          {entries.length} {entries.length === 1 ? "name" : "names"}
+        </span>
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex gap-2 mb-3">
+        <input
+          ref={inputRef}
+          type="text"
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          onPaste={handlePaste}
+          placeholder="Type a name..."
+          disabled={disabled}
+          className="flex-1 min-w-0 px-4 py-2.5 rounded-lg bg-white
+            border-2 border-haven-cloud
+            text-foreground placeholder:text-haven-rain
+            focus:border-haven-blue focus:outline-none
+            transition-colors duration-200
+            disabled:opacity-50"
+        />
+        <button
+          type="submit"
+          disabled={disabled || !inputValue.trim()}
+          className="px-5 py-2.5 rounded-lg font-semibold text-white
+            bg-haven-blue hover:bg-haven-navy
+            active:scale-95
+            transition-all duration-150
+            disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          Add
+        </button>
+      </form>
+
+      <div className="flex gap-2 mb-4 flex-wrap">
+        <button
+          onClick={() => setShowBulk(!showBulk)}
+          disabled={disabled}
+          className="px-3 py-1.5 text-sm rounded-md font-medium
+            text-haven-blue bg-haven-ice hover:bg-haven-sky/30
+            transition-colors duration-150
+            disabled:opacity-40"
+        >
+          {showBulk ? "Close" : "Bulk Add"}
+        </button>
+        <button
+          onClick={onShuffle}
+          disabled={disabled || entries.length < 2}
+          className="px-3 py-1.5 text-sm rounded-md font-medium
+            text-haven-storm bg-haven-fog hover:bg-haven-cloud
+            transition-colors duration-150
+            disabled:opacity-40"
+        >
+          Shuffle
+        </button>
+        <button
+          onClick={onReset}
+          disabled={disabled || entries.every((e) => e.hitCount === 0)}
+          className="px-3 py-1.5 text-sm rounded-md font-medium
+            text-haven-storm bg-haven-fog hover:bg-haven-cloud
+            transition-colors duration-150
+            disabled:opacity-40"
+        >
+          Reset Scores
+        </button>
+        <button
+          onClick={onClear}
+          disabled={disabled || entries.length === 0}
+          className="px-3 py-1.5 text-sm rounded-md font-medium
+            text-haven-red bg-red-50 hover:bg-red-100
+            transition-colors duration-150
+            disabled:opacity-40"
+        >
+          Clear All
+        </button>
+      </div>
+
+      {showBulk && (
+        <div className="mb-4 animate-scale-in">
+          <textarea
+            value={bulkValue}
+            onChange={(e) => setBulkValue(e.target.value)}
+            placeholder="Paste names here — one per line or comma-separated"
+            rows={4}
+            className="w-full px-4 py-3 rounded-lg bg-white
+              border-2 border-haven-cloud text-foreground
+              placeholder:text-haven-rain
+              focus:border-haven-blue focus:outline-none
+              transition-colors duration-200 resize-none"
+          />
+          <button
+            onClick={handleBulkAdd}
+            disabled={!bulkValue.trim()}
+            className="mt-2 px-4 py-2 rounded-lg text-sm font-semibold
+              text-white bg-haven-blue hover:bg-haven-navy
+              transition-colors duration-150
+              disabled:opacity-40"
+          >
+            Add All
+          </button>
+        </div>
+      )}
+
+      <div className="space-y-1.5 max-h-[340px] overflow-y-auto pr-1">
+        {entries.length === 0 && (
+          <p className="text-center text-haven-rain py-8 text-sm">
+            No participants yet. Add some names above to get spinning!
+          </p>
+        )}
+        {entries.map((entry, i) => (
+          <div
+            key={entry.id}
+            className="group flex items-center gap-3 px-3 py-2 rounded-lg
+              bg-white hover:bg-haven-ice/50
+              transition-colors duration-150
+              animate-slide-in-left"
+            style={{ animationDelay: `${Math.min(i * 30, 300)}ms` }}
+          >
+            <span
+              className="w-3 h-3 rounded-full shrink-0"
+              style={{ backgroundColor: `var(--segment-${i})`, background: getEntryColor(i) }}
+            />
+            <span className="flex-1 font-medium text-sm truncate text-foreground">
+              {entry.name}
+            </span>
+            {entry.hitCount > 0 && (
+              <span
+                className="text-xs tabular-nums px-2 py-0.5 rounded-full font-semibold"
+                style={{
+                  backgroundColor:
+                    entry.hitCount >= 3
+                      ? "#e5f1f8"
+                      : entry.hitCount >= 1
+                      ? "#fff8e1"
+                      : "transparent",
+                  color: entry.hitCount >= 3 ? "#0076b8" : "#b8860b",
+                }}
+              >
+                {entry.hitCount}x
+              </span>
+            )}
+            <button
+              onClick={() => onRemove(entry.id)}
+              disabled={disabled}
+              className="opacity-0 group-hover:opacity-100
+                w-6 h-6 flex items-center justify-center rounded
+                text-haven-rain hover:text-haven-red hover:bg-red-50
+                transition-all duration-150
+                disabled:hidden"
+              aria-label={`Remove ${entry.name}`}
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path
+                  d="M2 2l8 8M10 2l-8 8"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function getEntryColor(index: number): string {
+  const colors = [
+    "#0076b8", "#1d3e73", "#80bde0", "#ffbb13", "#e5f1f8",
+    "#0091e0", "#ffcf33", "#2c5494", "#80deff", "#003d6b",
+    "#ffa726", "#4a90c4",
+  ];
+  return colors[index % colors.length];
+}

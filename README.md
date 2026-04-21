@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Haven Spin the Wheel
+
+An internal team tool for random selection — built for standups, retros, icebreakers, and deciding who buys coffee. Haven-branded with Mario Kart-style fairness weighting so nobody hides forever.
+
+## Features
+
+- **Spin the wheel** — Canvas-rendered wheel with smooth easeOutQuint physics, 6-second spin duration, and segment tick feedback
+- **Mario Kart weighting** — Those selected fewer times get a bigger slice on the next spin. The algorithm uses exponential gap bonuses so the distribution self-corrects over time. A weighting panel makes the math transparent
+- **Name management** — Add one at a time or bulk paste (newline/comma separated). Shuffle, remove individual entries, reset scores, or clear all
+- **Spin history** — Numbered log of past winners
+- **3D celebration** — Three.js particle explosion (confetti in Haven brand colors) fires when a winner is selected
+- **Winner modal** — Spin Again, Remove & Spin (eliminates the winner and re-spins), or Close
+- **Persistent state** — Entries, hit counts, and history survive page reloads via localStorage
+- **Accessible** — Full `prefers-reduced-motion` support, keyboard navigation, ARIA labels on interactive elements
+- **Responsive** — Works on desktop and mobile; wheel scales fluidly
+
+## Stack
+
+- **Next.js 16** (App Router, TypeScript)
+- **Tailwind CSS v4**
+- **Three.js** — 3D confetti celebration scene
+- **HTML5 Canvas** — Wheel rendering and spin animation
+- **localStorage** — Client-side persistence
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Brand
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Uses Haven's design system colors extracted from [haven.com](https://www.haven.com):
 
-## Learn More
+| Token | Hex |
+|-------|-----|
+| Primary Blue | `#0076b8` |
+| Navy | `#1d3e73` |
+| Sky | `#80bde0` |
+| Ice | `#e5f1f8` |
+| Orange | `#ffbb13` |
+| Gold | `#ffcf33` |
+| Red | `#e0004d` |
 
-To learn more about Next.js, take a look at the following resources:
+Typography: **Anybody** (display) + **Open Sans** (body).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## How Weighting Works
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Each entry has a hit count. On every spin, segment sizes are recalculated:
 
-## Deploy on Vercel
+```
+weight = 1 + gap * 1.8 + gap^1.4 * 0.5
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Where `gap = maxHits - thisEntry.hitCount`. Entries that have been selected least get the largest slices. The effect compounds — after several rounds, the person who's been "safe" the longest has a noticeably bigger target.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Reset Scores zeroes all hit counts to restart the fairness tracking.
