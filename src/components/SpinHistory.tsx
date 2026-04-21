@@ -8,9 +8,11 @@ interface HistoryEntry {
 interface SpinHistoryProps {
   history: HistoryEntry[];
   onClear: () => void;
+  canUndo: boolean;
+  onUndo: () => void;
 }
 
-export default function SpinHistory({ history, onClear }: SpinHistoryProps) {
+export default function SpinHistory({ history, onClear, canUndo, onUndo }: SpinHistoryProps) {
   if (history.length === 0) return null;
 
   return (
@@ -19,12 +21,27 @@ export default function SpinHistory({ history, onClear }: SpinHistoryProps) {
         <h3 className="font-display text-haven-navy text-sm tracking-tight" style={{ fontWeight: 650 }}>
           History
         </h3>
-        <button
-          onClick={onClear}
-          className="text-xs text-haven-rain hover:text-haven-storm transition-colors"
-        >
-          Clear
-        </button>
+        <div className="flex items-center gap-2">
+          {canUndo && (
+            <button
+              onClick={onUndo}
+              className="flex items-center gap-1 text-xs text-haven-blue hover:text-haven-blue-dark transition-colors"
+              style={{ fontWeight: 650 }}
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M3 5l-2-2 2-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M1 3h7a3 3 0 0 1 0 6H6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+              Undo
+            </button>
+          )}
+          <button
+            onClick={onClear}
+            className="text-xs text-haven-rain hover:text-haven-storm transition-colors"
+          >
+            Clear
+          </button>
+        </div>
       </div>
       <div className="space-y-1 max-h-[200px] overflow-y-auto">
         {history.map((entry, i) => (

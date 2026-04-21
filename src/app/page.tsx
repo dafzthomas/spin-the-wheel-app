@@ -2,9 +2,18 @@
 
 import { useState, useCallback, useEffect, useRef } from "react";
 import { WheelEntry } from "@/lib/weighting";
-import { loadState, saveState } from "@/lib/storage";
+import {
+  loadState,
+  saveState,
+  loadSavedWheels,
+  saveWheel,
+  updateSavedWheel,
+  deleteSavedWheel,
+  SavedWheel,
+} from "@/lib/storage";
 import SpinWheel from "@/components/SpinWheel";
 import NameList from "@/components/NameList";
+import WheelSelector from "@/components/WheelSelector";
 import WinnerModal from "@/components/WinnerModal";
 import SpinHistory from "@/components/SpinHistory";
 import Celebration3D from "@/components/Celebration3D";
@@ -20,12 +29,25 @@ interface HistoryEntry {
   timestamp: number;
 }
 
+interface UndoSnapshot {
+  entries: WheelEntry[];
+  history: HistoryEntry[];
+}
+
+const MAX_UNDO = 50;
+
 export default function Home() {
   const [entries, setEntries] = useState<WheelEntry[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [winner, setWinner] = useState<WheelEntry | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [savedWheels, setSavedWheels] = useState<SavedWheel[]>([]);
+  const [activeWheelId, setActiveWheelId] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [undoStack, setUndoStack] = useState<UndoSnapshot[]>([]);
+  const historyRef = useRef(history);
+  historyRef.current = history;
   const hydrated = useRef(false);
 
   useEffect(() => {
@@ -39,6 +61,8 @@ export default function Home() {
       }, 0);
       idCounter = maxId;
     }
+    setSavedWheels(loadSavedWheels());
+    if (!saved || saved.entries.length === 0) setEditing(true);
     hydrated.current = true;
   }, []);
 
@@ -86,11 +110,15 @@ export default function Home() {
 
   const handleSpinEnd = useCallback((winner: WheelEntry) => {
     setSpinning(false);
-    setEntries((prev) =>
-      prev.map((e) =>
+    setEntries((prev) => {
+      setUndoStack((stack) => [
+        ...stack.slice(-(MAX_UNDO - 1)),
+        { entries: prev, history: historyRef.current },
+      ]);
+      return prev.map((e) =>
         e.id === winner.id ? { ...e, hitCount: e.hitCount + 1 } : e
-      )
-    );
+      );
+    });
     setWinner({ ...winner, hitCount: winner.hitCount + 1 });
     setHistory((prev) => [{ name: winner.name, timestamp: Date.now() }, ...prev]);
     setShowCelebration(true);
@@ -116,12 +144,74 @@ export default function Home() {
 
   const handleClearHistory = useCallback(() => {
     setHistory([]);
+    setUndoStack([]);
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    setUndoStack((stack) => {
+      if (stack.length === 0) return stack;
+      const snapshot = stack[stack.length - 1];
+      setEntries(snapshot.entries);
+      setHistory(snapshot.history);
+      return stack.slice(0, -1);
+    });
+  }, []);
+
+  const handleSaveWheel = useCallback(
+    (name: string) => {
+      const wheel = saveWheel(name, entries, history);
+      setSavedWheels(loadSavedWheels());
+      setActiveWheelId(wheel.id);
+    },
+    [entries, history]
+  );
+
+  const handleLoadWheel = useCallback((wheel: SavedWheel) => {
+    setEntries(wheel.entries);
+    setHistory(wheel.history);
+    setActiveWheelId(wheel.id);
+    const maxId = wheel.entries.reduce((max, e) => {
+      const match = e.id.match(/^entry-(\d+)/);
+      return match ? Math.max(max, parseInt(match[1], 10)) : max;
+    }, 0);
+    idCounter = maxId;
+  }, []);
+
+  const handleOverwriteWheel = useCallback(
+    (id: string) => {
+      updateSavedWheel(id, { entries, history });
+      setSavedWheels(loadSavedWheels());
+    },
+    [entries, history]
+  );
+
+  const handleDeleteWheel = useCallback(
+    (id: string) => {
+      deleteSavedWheel(id);
+      setSavedWheels(loadSavedWheels());
+      if (activeWheelId === id) setActiveWheelId(null);
+    },
+    [activeWheelId]
+  );
+
+  const handleRenameWheel = useCallback((id: string, name: string) => {
+    updateSavedWheel(id, { name });
+    setSavedWheels(loadSavedWheels());
+  }, []);
+
+  const handleNewWheel = useCallback(() => {
+    setEntries([]);
+    setHistory([]);
+    setActiveWheelId(null);
+    setUndoStack([]);
+    setEditing(true);
+    idCounter = 0;
   }, []);
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: "var(--background)" }}>
       <header
-        className="w-full py-4 px-6 flex items-center justify-between animate-fade-in-up"
+        className="relative z-50 w-full py-4 px-6 flex items-center justify-between animate-fade-in-up"
         style={{ borderBottom: "1px solid var(--haven-cloud)" }}
       >
         <div className="flex items-center gap-3">
@@ -134,15 +224,42 @@ export default function Home() {
             Spin the Wheel
           </span>
         </div>
-        {entries.some((e) => e.hitCount > 0) && (
-          <div className="hidden sm:flex items-center gap-1.5 text-xs text-haven-storm">
+        <div className="flex items-center gap-3">
+          {entries.some((e) => e.hitCount > 0) && (
+            <div className="hidden sm:flex items-center gap-1.5 text-xs text-haven-storm">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <circle cx="7" cy="7" r="6" stroke="currentColor" strokeWidth="1.5" />
+                <path d="M7 3.5V7.5L9.5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+              Mario Kart mode active
+            </div>
+          )}
+          <button
+            onClick={handleNewWheel}
+            disabled={spinning}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md
+              text-haven-storm bg-haven-fog hover:bg-haven-cloud
+              transition-colors duration-150
+              disabled:opacity-40"
+            style={{ fontWeight: 650 }}
+          >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <circle cx="7" cy="7" r="6" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M7 3.5V7.5L9.5 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              <path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
-            Mario Kart mode active
-          </div>
-        )}
+            New Wheel
+          </button>
+          <WheelSelector
+            savedWheels={savedWheels}
+            activeWheelId={activeWheelId}
+            onSave={handleSaveWheel}
+            onLoad={handleLoadWheel}
+            onOverwrite={handleOverwriteWheel}
+            onDelete={handleDeleteWheel}
+            onRename={handleRenameWheel}
+            hasEntries={entries.length > 0}
+            disabled={spinning}
+          />
+        </div>
       </header>
 
       <main className="flex-1 flex flex-col lg:flex-row gap-6 lg:gap-10 p-4 sm:p-6 lg:p-10 max-w-[1400px] mx-auto w-full">
@@ -164,8 +281,15 @@ export default function Home() {
             onReset={handleReset}
             onClear={handleClear}
             disabled={spinning}
+            editing={editing}
+            onEditingChange={setEditing}
           />
-          <SpinHistory history={history} onClear={handleClearHistory} />
+          <SpinHistory
+            history={history}
+            onClear={handleClearHistory}
+            canUndo={undoStack.length > 0}
+            onUndo={handleUndo}
+          />
 
           {entries.some((e) => e.hitCount > 0) && (
             <div
