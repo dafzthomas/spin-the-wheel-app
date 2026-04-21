@@ -65,8 +65,8 @@ export default function NameList({
     <div className="w-full animate-fade-in-up" style={{ animationDelay: "150ms" }}>
       <div className="flex items-center justify-between mb-4">
         <h2
-          className="font-display font-bold text-haven-navy tracking-tight"
-          style={{ fontSize: "clamp(18px, 2.5vw, 24px)" }}
+          className="font-display text-haven-navy tracking-tight"
+          style={{ fontSize: "clamp(18px, 2.5vw, 24px)", fontWeight: 650 }}
         >
           Participants
         </h2>
@@ -88,7 +88,7 @@ export default function NameList({
           placeholder="Type a name..."
           disabled={disabled}
           className="flex-1 min-w-0 px-4 py-2.5 rounded-lg bg-white
-            border-2 border-haven-cloud
+            border border-haven-cloud
             text-foreground placeholder:text-haven-rain
             focus:border-haven-blue focus:outline-none
             transition-colors duration-200
@@ -97,11 +97,12 @@ export default function NameList({
         <button
           type="submit"
           disabled={disabled || !inputValue.trim()}
-          className="px-5 py-2.5 rounded-lg font-semibold text-white
-            bg-haven-blue hover:bg-haven-navy
+          className="px-5 py-2.5 rounded-lg text-white
+            bg-haven-blue hover:bg-haven-blue-dark
             active:scale-95
             transition-all duration-150
             disabled:opacity-40 disabled:cursor-not-allowed"
+          style={{ fontWeight: 650 }}
         >
           Add
         </button>
@@ -111,40 +112,44 @@ export default function NameList({
         <button
           onClick={() => setShowBulk(!showBulk)}
           disabled={disabled}
-          className="px-3 py-1.5 text-sm rounded-md font-medium
+          className="px-3 py-1.5 text-sm rounded-md
             text-haven-blue bg-haven-ice hover:bg-haven-sky/30
             transition-colors duration-150
             disabled:opacity-40"
+          style={{ fontWeight: 650 }}
         >
           {showBulk ? "Close" : "Bulk Add"}
         </button>
         <button
           onClick={onShuffle}
           disabled={disabled || entries.length < 2}
-          className="px-3 py-1.5 text-sm rounded-md font-medium
+          className="px-3 py-1.5 text-sm rounded-md
             text-haven-storm bg-haven-fog hover:bg-haven-cloud
             transition-colors duration-150
             disabled:opacity-40"
+          style={{ fontWeight: 650 }}
         >
           Shuffle
         </button>
         <button
           onClick={onReset}
           disabled={disabled || entries.every((e) => e.hitCount === 0)}
-          className="px-3 py-1.5 text-sm rounded-md font-medium
+          className="px-3 py-1.5 text-sm rounded-md
             text-haven-storm bg-haven-fog hover:bg-haven-cloud
             transition-colors duration-150
             disabled:opacity-40"
+          style={{ fontWeight: 650 }}
         >
           Reset Scores
         </button>
         <button
           onClick={onClear}
           disabled={disabled || entries.length === 0}
-          className="px-3 py-1.5 text-sm rounded-md font-medium
+          className="px-3 py-1.5 text-sm rounded-md
             text-haven-red bg-red-50 hover:bg-red-100
             transition-colors duration-150
             disabled:opacity-40"
+          style={{ fontWeight: 650 }}
         >
           Clear All
         </button>
@@ -158,7 +163,7 @@ export default function NameList({
             placeholder="Paste names here — one per line or comma-separated"
             rows={4}
             className="w-full px-4 py-3 rounded-lg bg-white
-              border-2 border-haven-cloud text-foreground
+              border border-haven-cloud text-foreground
               placeholder:text-haven-rain
               focus:border-haven-blue focus:outline-none
               transition-colors duration-200 resize-none"
@@ -166,10 +171,11 @@ export default function NameList({
           <button
             onClick={handleBulkAdd}
             disabled={!bulkValue.trim()}
-            className="mt-2 px-4 py-2 rounded-lg text-sm font-semibold
-              text-white bg-haven-blue hover:bg-haven-navy
+            className="mt-2 px-4 py-2 rounded-lg text-sm
+              text-white bg-haven-blue hover:bg-haven-blue-dark
               transition-colors duration-150
               disabled:opacity-40"
+            style={{ fontWeight: 650 }}
           >
             Add All
           </button>
@@ -195,7 +201,7 @@ export default function NameList({
               className="w-3 h-3 rounded-full shrink-0"
               style={{ backgroundColor: `var(--segment-${i})`, background: getEntryColor(i) }}
             />
-            <span className="flex-1 font-medium text-sm truncate text-foreground">
+            <span className="flex-1 text-sm truncate text-foreground" style={{ fontWeight: 650 }}>
               {entry.name}
             </span>
             {entry.hitCount > 0 && (
@@ -242,9 +248,9 @@ export default function NameList({
 
 function getEntryColor(index: number): string {
   const colors = [
-    "#0076b8", "#1d3e73", "#80bde0", "#ffbb13", "#e5f1f8",
-    "#0091e0", "#ffcf33", "#2c5494", "#80deff", "#003d6b",
-    "#ffa726", "#4a90c4",
+    "#0076b8", "#f88a30", "#1d3e73", "#ffcf33", "#4ac5bc",
+    "#007cc2", "#e0004d", "#80bde0", "#ffbb13", "#005180",
+    "#c0e8ff", "#006299",
   ];
   return colors[index % colors.length];
 }

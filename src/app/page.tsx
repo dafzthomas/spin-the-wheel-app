@@ -125,11 +125,11 @@ export default function Home() {
         style={{ borderBottom: "1px solid var(--haven-cloud)" }}
       >
         <div className="flex items-center gap-3">
-          <HavenLogo className="h-7 w-auto" />
-          <div className="w-px h-5 bg-haven-cloud" />
+          <HavenLogo className="h-10 w-auto" />
+          <div className="w-px h-6 bg-haven-cloud" />
           <span
-            className="font-display font-bold text-haven-blue tracking-tight"
-            style={{ fontSize: "clamp(14px, 2vw, 18px)" }}
+            className="font-display text-haven-blue tracking-tight"
+            style={{ fontSize: "clamp(14px, 2vw, 18px)", fontWeight: 650 }}
           >
             Spin the Wheel
           </span>
@@ -171,11 +171,11 @@ export default function Home() {
             <div
               className="rounded-xl p-4 animate-fade-in-up"
               style={{
-                background: "linear-gradient(135deg, var(--haven-ice) 0%, white 100%)",
+                background: "var(--haven-sand)",
                 border: "1px solid var(--haven-cloud)",
               }}
             >
-              <h3 className="font-display font-bold text-haven-navy text-sm mb-2">
+              <h3 className="font-display text-haven-navy text-sm mb-2" style={{ fontWeight: 650 }}>
                 Weighting
               </h3>
               <p className="text-xs text-haven-storm leading-relaxed">

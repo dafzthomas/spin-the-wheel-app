@@ -9,6 +9,14 @@
   unicode-range: U+0000-00FF;
 }
 
+@font-face {
+  font-family: 'Open Sans';
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url('https://www.haven.com/assets/fonts/OpenSans-Variable.woff2') format('woff2');
+}
+
 :root {
   --haven-blue: #0076b8;
   --haven-navy: #1d3e73;
@@ -18,17 +26,19 @@
   --haven-orange: #ffbb13;
   --haven-gold: #ffcf33;
   --haven-red: #e0004d;
-  --haven-storm: #575757;
-  --haven-rain: #b7b7b7;
-  --haven-cloud: #e7e7e7;
-  --haven-fog: #f7f7f7;
+  --haven-storm: #4c4c4c;
+  --haven-rain: #bfbfbd;
+  --haven-cloud: #d9d8d7;
+  --haven-fog: #faf9f7;
+  --haven-sand: #faf5ed;
+  --haven-blue-dark: #006299;
 
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
-  --background: #f4f7fa;
-  --foreground: #1a2a3a;
+  --background: #faf9f7;
+  --foreground: #262626;
 }
 
 @theme inline {
@@ -46,14 +56,20 @@
   --color-haven-rain: var(--haven-rain);
   --color-haven-cloud: var(--haven-cloud);
   --color-haven-fog: var(--haven-fog);
+  --color-haven-sand: var(--haven-sand);
+  --color-haven-blue-dark: var(--haven-blue-dark);
   --font-display: 'Anybody', sans-serif;
   --font-body: 'Open Sans', sans-serif;
+  --font-weight-normal: 425;
+  --font-weight-bold: 650;
+  --font-weight-black: 775;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-body);
+  font-weight: 425;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -101,10 +117,10 @@ body {
 
 @keyframes pulseGlow {
   0%, 100% {
-    box-shadow: 0 0 0 0 oklch(0.55 0.15 240 / 0.4);
+    box-shadow: 0 0 0 0 rgba(0, 118, 184, 0.4);
   }
   50% {
-    box-shadow: 0 0 24px 8px oklch(0.55 0.15 240 / 0.15);
+    box-shadow: 0 0 24px 8px rgba(0, 118, 184, 0.15);
   }
 }
 

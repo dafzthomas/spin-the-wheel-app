@@ -61,7 +61,7 @@ export default function SpinWheel({
         ctx.stroke();
 
         ctx.fillStyle = "#0076b8";
-        ctx.font = `600 ${size * 0.04}px 'Open Sans', sans-serif`;
+        ctx.font = `650 ${size * 0.04}px 'Open Sans', sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("Add names to spin!", cx, cy);
@@ -106,7 +106,7 @@ export default function SpinWheel({
           size * 0.033,
           Math.max(11, (sweep * radius * 0.35) / currentEntries[i].name.length)
         );
-        ctx.font = `600 ${fontSize}px 'Open Sans', sans-serif`;
+        ctx.font = `650 ${fontSize}px 'Open Sans', sans-serif`;
         ctx.fillStyle = textColor;
         ctx.textBaseline = "middle";
 
@@ -138,29 +138,28 @@ export default function SpinWheel({
 
       ctx.restore();
 
-      const pointerSize = size * 0.055;
-      ctx.save();
-      ctx.translate(cx + radius + 4, cy);
-      ctx.beginPath();
-      ctx.moveTo(-pointerSize * 0.9, 0);
-      ctx.lineTo(pointerSize * 0.4, -pointerSize * 0.65);
-      ctx.lineTo(pointerSize * 0.4, pointerSize * 0.65);
-      ctx.closePath();
-      ctx.fillStyle = "#e0004d";
-      ctx.fill();
-      ctx.shadowColor = "rgba(224, 0, 77, 0.4)";
-      ctx.shadowBlur = 8;
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.shadowColor = "transparent";
-      ctx.restore();
-
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.strokeStyle = "#1d3e73";
       ctx.lineWidth = 4;
       ctx.stroke();
+
+      const pointerH = size * 0.07;
+      const pointerW = pointerH * 0.55;
+      ctx.save();
+      ctx.translate(cx + radius + 2, cy);
+      ctx.beginPath();
+      ctx.moveTo(-pointerH, 0);
+      ctx.lineTo(pointerW * 0.3, -pointerW);
+      ctx.lineTo(pointerW * 0.3, pointerW);
+      ctx.closePath();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.25)";
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = -2;
+      ctx.fillStyle = "#e0004d";
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.restore();
     },
     [] // stable — reads from refs
   );

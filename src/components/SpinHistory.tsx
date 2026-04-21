@@ -16,7 +16,7 @@ export default function SpinHistory({ history, onClear }: SpinHistoryProps) {
   return (
     <div className="w-full animate-fade-in-up" style={{ animationDelay: "300ms" }}>
       <div className="flex items-center justify-between mb-3">
-        <h3 className="font-display font-bold text-haven-navy text-sm tracking-tight">
+        <h3 className="font-display text-haven-navy text-sm tracking-tight" style={{ fontWeight: 650 }}>
           History
         </h3>
         <button
@@ -35,10 +35,10 @@ export default function SpinHistory({ history, onClear }: SpinHistoryProps) {
             style={{ animationDelay: `${i * 40}ms` }}
           >
             <span className="w-5 h-5 rounded-full bg-haven-ice text-haven-navy
-              text-xs font-bold flex items-center justify-center shrink-0">
+              text-xs flex items-center justify-center shrink-0" style={{ fontWeight: 650 }}>
               {history.length - i}
             </span>
-            <span className="font-medium text-foreground truncate">{entry.name}</span>
+            <span className="text-foreground truncate" style={{ fontWeight: 650 }}>{entry.name}</span>
           </div>
         ))}
       </div>
