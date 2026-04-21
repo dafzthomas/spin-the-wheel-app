@@ -18,6 +18,7 @@ import WinnerModal from "@/components/WinnerModal";
 import SpinHistory from "@/components/SpinHistory";
 import Celebration3D from "@/components/Celebration3D";
 import HavenLogo from "@/components/HavenLogo";
+import { Show, SignInButton, UserButton } from "@clerk/nextjs";
 
 let idCounter = 0;
 function nextId(): string {
@@ -259,6 +260,33 @@ export default function Home() {
             hasEntries={entries.length > 0}
             disabled={spinning}
           />
+          <div className="w-px h-6 bg-haven-cloud" />
+          <Show when="signed-out">
+            <SignInButton>
+              <button
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md
+                  text-white transition-colors duration-150"
+                style={{ fontWeight: 650, background: "var(--haven-blue)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--haven-blue-dark)")}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "var(--haven-blue)")}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <circle cx="7" cy="5" r="2.5" stroke="currentColor" strokeWidth="1.5" />
+                  <path d="M2.5 12.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+                Sign in
+              </button>
+            </SignInButton>
+          </Show>
+          <Show when="signed-in">
+            <UserButton
+              appearance={{
+                elements: {
+                  avatarBox: "w-8 h-8",
+                },
+              }}
+            />
+          </Show>
         </div>
       </header>
 

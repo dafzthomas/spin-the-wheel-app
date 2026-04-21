@@ -44,3 +44,6 @@ next-env.d.ts
 screenshot-*.png
 .playwright-mcp/
 .gstack/
+
+# clerk configuration (can include secrets)
+/.clerk/
