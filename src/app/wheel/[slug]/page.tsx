@@ -58,6 +58,8 @@ export default function WheelPage({
   const [showCelebration, setShowCelebration] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameValue, setNameValue] = useState("");
 
   const winnerEntryIdRef = useRef<Id<"entries"> | null>(null);
 
@@ -188,12 +190,46 @@ export default function WheelPage({
             <HavenLogo className="h-10 w-auto" />
           </button>
           <div className="w-px h-6 bg-haven-cloud" />
-          <span
-            className="font-display text-haven-blue tracking-tight truncate"
-            style={{ fontSize: "clamp(14px, 2vw, 18px)", fontWeight: 650 }}
-          >
-            {wheel.name}
-          </span>
+          {editingName && canManage ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = nameValue.trim();
+                if (trimmed && trimmed !== wheel.name) {
+                  updateWheel({ wheelId: wheel._id, sessionId, name: trimmed });
+                }
+                setEditingName(false);
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                autoFocus
+                type="text"
+                value={nameValue}
+                onChange={(e) => setNameValue(e.target.value)}
+                onBlur={() => setEditingName(false)}
+                className="font-display text-haven-blue tracking-tight bg-transparent
+                  border-b-2 border-haven-blue focus:outline-none"
+                style={{ fontSize: "clamp(14px, 2vw, 18px)", fontWeight: 650 }}
+              />
+            </form>
+          ) : (
+            <button
+              onClick={() => {
+                if (canManage) {
+                  setNameValue(wheel.name);
+                  setEditingName(true);
+                }
+              }}
+              className={`font-display text-haven-blue tracking-tight truncate ${
+                canManage ? "hover:underline cursor-pointer" : ""
+              }`}
+              style={{ fontSize: "clamp(14px, 2vw, 18px)", fontWeight: 650 }}
+              disabled={!canManage}
+            >
+              {wheel.name}
+            </button>
+          )}
         </div>
         <div className="flex items-center gap-3">
           {entries.some((e) => e.hitCount > 0) && (
