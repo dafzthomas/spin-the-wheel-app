@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { ClerkProvider } from "@clerk/nextjs";
 import { Open_Sans } from "next/font/google";
 import "./globals.css";
+import { Providers } from "./providers";
 
 const openSans = Open_Sans({
   variable: "--font-open-sans",
@@ -28,9 +28,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full flex flex-col">
-        <ClerkProvider>
-          {children}
-        </ClerkProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );
