@@ -13,6 +13,7 @@ interface NameListProps {
   disabled: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
+  canEdit?: boolean;
 }
 
 export default function NameList({
@@ -25,6 +26,7 @@ export default function NameList({
   disabled,
   editing,
   onEditingChange,
+  canEdit = true,
 }: NameListProps) {
   const [inputValue, setInputValue] = useState("");
   const [showBulk, setShowBulk] = useState(false);
@@ -81,18 +83,20 @@ export default function NameList({
           >
             {entries.length} {entries.length === 1 ? "name" : "names"}
           </span>
-          <button
-            onClick={() => onEditingChange(!editing)}
-            disabled={disabled}
-            className={`px-3 py-1 text-sm rounded-md transition-colors duration-150 disabled:opacity-40
-              ${editing
-                ? "text-white bg-haven-blue hover:bg-haven-blue-dark"
-                : "text-haven-blue bg-haven-ice hover:bg-haven-sky/30"
-              }`}
-            style={{ fontWeight: 650 }}
-          >
-            {editing ? "Done" : "Edit"}
-          </button>
+          {canEdit && (
+            <button
+              onClick={() => onEditingChange(!editing)}
+              disabled={disabled}
+              className={`px-3 py-1 text-sm rounded-md transition-colors duration-150 disabled:opacity-40
+                ${editing
+                  ? "text-white bg-haven-blue hover:bg-haven-blue-dark"
+                  : "text-haven-blue bg-haven-ice hover:bg-haven-sky/30"
+                }`}
+              style={{ fontWeight: 650 }}
+            >
+              {editing ? "Done" : "Edit"}
+            </button>
+          )}
         </div>
       </div>
 

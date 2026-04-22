@@ -8,6 +8,7 @@ interface WinnerModalProps {
   onClose: () => void;
   onSpinAgain: () => void;
   onRemoveWinner: () => void;
+  canRemove?: boolean;
 }
 
 export default function WinnerModal({
@@ -15,6 +16,7 @@ export default function WinnerModal({
   onClose,
   onSpinAgain,
   onRemoveWinner,
+  canRemove = true,
 }: WinnerModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
 
@@ -82,16 +84,18 @@ export default function WinnerModal({
             >
               Spin Again
             </button>
-            <button
-              onClick={onRemoveWinner}
-              className="w-full py-3 rounded-lg
-                text-haven-red bg-red-50 hover:bg-red-100
-                active:scale-[0.98]
-                transition-all duration-150"
-              style={{ fontWeight: 650 }}
-            >
-              Remove &amp; Spin
-            </button>
+            {canRemove && (
+              <button
+                onClick={onRemoveWinner}
+                className="w-full py-3 rounded-lg
+                  text-haven-red bg-red-50 hover:bg-red-100
+                  active:scale-[0.98]
+                  transition-all duration-150"
+                style={{ fontWeight: 650 }}
+              >
+                Remove &amp; Spin
+              </button>
+            )}
             <button
               onClick={onClose}
               className="w-full py-2.5 rounded-lg

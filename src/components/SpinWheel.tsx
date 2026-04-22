@@ -9,6 +9,7 @@ interface SpinWheelProps {
   onSpinEnd: (winner: WheelEntry) => void;
   spinning: boolean;
   onSpinStart: () => void;
+  canSpin?: boolean;
 }
 
 const SPIN_DURATION = 6000;
@@ -24,6 +25,7 @@ export default function SpinWheel({
   onSpinEnd,
   spinning,
   onSpinStart,
+  canSpin = true,
 }: SpinWheelProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const angleRef = useRef(0);
@@ -284,7 +286,7 @@ export default function SpinWheel({
   }, [spinning, drawWheel]);
 
   const handleSpin = () => {
-    if (spinning || entries.length < 2) return;
+    if (spinning || entries.length < 2 || !canSpin) return;
     lastSegRef.current = -1;
     onSpinStart();
   };
@@ -313,7 +315,7 @@ export default function SpinWheel({
         onClick={handleSpin}
         onMouseEnter={() => setHovering(true)}
         onMouseLeave={() => setHovering(false)}
-        disabled={spinning || entries.length < 2}
+        disabled={spinning || entries.length < 2 || !canSpin}
         className={`
           absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2
           w-[15%] h-[15%] rounded-full

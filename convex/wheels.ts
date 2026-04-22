@@ -125,6 +125,15 @@ export const remove = mutation({
   },
 });
 
+export const getAccessLevel = query({
+  args: { wheelId: v.id("wheels"), sessionId: v.string() },
+  handler: async (ctx, args) => {
+    const wheel = await ctx.db.get(args.wheelId);
+    if (!wheel) return "none" as const;
+    return await checkWheelAccess(ctx, wheel, args.sessionId);
+  },
+});
+
 export const claimWheels = mutation({
   args: { sessionId: v.string() },
   handler: async (ctx, args) => {
