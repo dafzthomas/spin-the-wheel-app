@@ -35,13 +35,16 @@ export default function SpinWheel({
   const lastSegRef = useRef(-1);
 
   const entriesRef = useRef(entries);
-  entriesRef.current = entries;
   const onSpinEndRef = useRef(onSpinEnd);
-  onSpinEndRef.current = onSpinEnd;
 
   const weights = entries.length > 0 ? computeWeights(entries) : [];
   const weightsRef = useRef(weights);
-  weightsRef.current = weights;
+
+  useEffect(() => {
+    entriesRef.current = entries;
+    onSpinEndRef.current = onSpinEnd;
+    weightsRef.current = weights;
+  });
 
   const drawWheel = useCallback(
     (ctx: CanvasRenderingContext2D, size: number, angle: number) => {
