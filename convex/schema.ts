@@ -23,6 +23,7 @@ export default defineSchema({
   spinHistory: defineTable({
     wheelId: v.id("wheels"),
     winnerName: v.string(),
+    entryId: v.optional(v.id("entries")),
     timestamp: v.number(),
   }).index("by_wheelId", ["wheelId"]),
 });

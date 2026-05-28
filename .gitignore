@@ -47,3 +47,6 @@ screenshot-*.png
 
 # clerk configuration (can include secrets)
 /.clerk/
+
+# Convex generated files
+convex/_generated/

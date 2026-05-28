@@ -10,9 +10,11 @@ interface SpinHistoryProps {
   onClear: () => void;
   canUndo: boolean;
   onUndo: () => void;
+  canRedo: boolean;
+  onRedo: () => void;
 }
 
-export default function SpinHistory({ history, onClear, canUndo, onUndo }: SpinHistoryProps) {
+export default function SpinHistory({ history, onClear, canUndo, onUndo, canRedo, onRedo }: SpinHistoryProps) {
   if (history.length === 0) return null;
 
   return (
@@ -33,6 +35,19 @@ export default function SpinHistory({ history, onClear, canUndo, onUndo }: SpinH
                 <path d="M1 3h7a3 3 0 0 1 0 6H6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
               Undo
+            </button>
+          )}
+          {canRedo && (
+            <button
+              onClick={onRedo}
+              className="flex items-center gap-1 text-xs text-haven-blue hover:text-haven-blue-dark transition-colors"
+              style={{ fontWeight: 650 }}
+            >
+              Redo
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path d="M9 5l2-2-2-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M11 3H4a3 3 0 0 0 0 6h2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
             </button>
           )}
           <button

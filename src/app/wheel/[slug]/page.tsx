@@ -50,6 +50,7 @@ export default function WheelPage({
   const clearEntries = useMutation(api.entries.clear);
   const recordSpin = useMutation(api.spinHistory.recordSpin);
   const clearHistory = useMutation(api.spinHistory.clear);
+  const undoSpin = useMutation(api.spinHistory.undoSpin);
   const updateWheel = useMutation(api.wheels.update);
   const deleteWheel = useMutation(api.wheels.remove);
 
@@ -60,6 +61,9 @@ export default function WheelPage({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState("");
+  const [redoStack, setRedoStack] = useState<
+    { winnerName: string; entryId: string | null }[]
+  >([]);
 
   const winnerEntryIdRef = useRef<Id<"entries"> | null>(null);
 
@@ -140,6 +144,7 @@ export default function WheelPage({
       winnerEntryIdRef.current = entryId;
       recordSpin({ wheelId: wheel._id, sessionId, entryId });
     }
+    setRedoStack([]);
     setWinner({ ...winner, hitCount: winner.hitCount + 1 });
     setShowCelebration(true);
   };
@@ -168,6 +173,23 @@ export default function WheelPage({
 
   const handleClearHistory = () => {
     clearHistory({ wheelId: wheel._id, sessionId });
+    setRedoStack([]);
+  };
+
+  const handleUndo = async () => {
+    const result = await undoSpin({ wheelId: wheel._id, sessionId });
+    if (result) {
+      setRedoStack((prev) => [...prev, result]);
+    }
+  };
+
+  const handleRedo = async () => {
+    const item = redoStack[redoStack.length - 1];
+    if (!item || !item.entryId) return;
+    const entryId = entryIdMap.get(item.entryId);
+    if (!entryId) return;
+    await recordSpin({ wheelId: wheel._id, sessionId, entryId });
+    setRedoStack((prev) => prev.slice(0, -1));
   };
 
   const handleAccessLevelChange = (level: "view_and_spin" | "editable") => {
@@ -326,8 +348,10 @@ export default function WheelPage({
           <SpinHistory
             history={history}
             onClear={handleClearHistory}
-            canUndo={false}
-            onUndo={() => {}}
+            canUndo={canManage && history.length > 0}
+            onUndo={handleUndo}
+            canRedo={canManage && redoStack.length > 0}
+            onRedo={handleRedo}
           />
 
           {entries.some((e) => e.hitCount > 0) && (
