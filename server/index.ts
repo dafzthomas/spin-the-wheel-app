@@ -52,6 +52,18 @@ function rowToSpin(row: any): Spin {
   };
 }
 
+function canEditWheel(ctx: Ctx, wheelId: string): boolean {
+  const w = ctx.db.wheels.get(wheelId);
+  if (!w) return false;
+  if (w.ownerId === ctx.auth.userId) return true;
+  return w.accessLevel === "editable";
+}
+
+function isWheelOwner(ctx: Ctx, wheelId: string): boolean {
+  const w = ctx.db.wheels.get(wheelId);
+  return !!w && w.ownerId === ctx.auth.userId;
+}
+
 function accessibleWheelIds(ctx: Ctx): Set<string> {
   const ids = new Set<string>();
   for (const w of ctx.db.wheels.where("ownerId", ctx.auth.userId).all()) {
@@ -203,6 +215,56 @@ export default capsule({
         ctx.db.wheelAccess.delete(a.id);
       }
       ctx.db.wheels.delete(wheelId);
+    }),
+
+    addEntries: mutation((ctx: Ctx, wheelId: string, names: string[]) => {
+      if (!canEditWheel(ctx, wheelId)) return;
+      const existing = ctx.db.entries.where("wheelId", wheelId).all();
+      let nextOrder = existing.length;
+      for (const raw of names) {
+        const n = raw.trim().slice(0, 60);
+        if (!n) continue;
+        ctx.db.entries.insert({
+          wheelId,
+          name: n,
+          hitCount: padNum(0),
+          order: padNum(nextOrder++),
+        });
+      }
+    }),
+
+    removeEntry: mutation((ctx: Ctx, entryId: string) => {
+      const e = ctx.db.entries.get(entryId);
+      if (!e) return;
+      if (!canEditWheel(ctx, e.wheelId as string)) return;
+      ctx.db.entries.delete(entryId);
+    }),
+
+    shuffleEntries: mutation((ctx: Ctx, wheelId: string) => {
+      if (!canEditWheel(ctx, wheelId)) return;
+      const rows = ctx.db.entries.where("wheelId", wheelId).all();
+      const shuffled = [...rows];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      shuffled.forEach((row, idx) => {
+        ctx.db.entries.update(row.id, { order: padNum(idx) });
+      });
+    }),
+
+    resetHitCounts: mutation((ctx: Ctx, wheelId: string) => {
+      if (!isWheelOwner(ctx, wheelId)) return;
+      for (const e of ctx.db.entries.where("wheelId", wheelId).all()) {
+        ctx.db.entries.update(e.id, { hitCount: padNum(0) });
+      }
+    }),
+
+    clearEntries: mutation((ctx: Ctx, wheelId: string) => {
+      if (!isWheelOwner(ctx, wheelId)) return;
+      for (const e of ctx.db.entries.where("wheelId", wheelId).all()) {
+        ctx.db.entries.delete(e.id);
+      }
     }),
   },
 });
