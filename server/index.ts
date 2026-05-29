@@ -72,6 +72,11 @@ export default capsule({
       entryId: string(),
       timestamp: string(),
     }),
+    wheelAccess: table({
+      userId: string(),
+      wheelId: string(),
+      slug: string(),
+    }),
   },
   queries: {},
   mutations: {},
