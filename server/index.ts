@@ -52,6 +52,17 @@ function rowToSpin(row: any): Spin {
   };
 }
 
+function accessibleWheelIds(ctx: Ctx): Set<string> {
+  const ids = new Set<string>();
+  for (const w of ctx.db.wheels.where("ownerId", ctx.auth.userId).all()) {
+    ids.add(w.id);
+  }
+  for (const a of ctx.db.wheelAccess.where("userId", ctx.auth.userId).all()) {
+    ids.add(a.wheelId as string);
+  }
+  return ids;
+}
+
 export default capsule({
   schema: {
     wheels: table({
@@ -78,6 +89,51 @@ export default capsule({
       slug: string(),
     }),
   },
-  queries: {},
+  queries: {
+    getAccessibleWheels: query((ctx) => {
+      const ids = accessibleWheelIds(ctx);
+      const wheels: Wheel[] = [];
+      for (const id of ids) {
+        const row = ctx.db.wheels.get(id);
+        if (row) wheels.push(rowToWheel(row));
+      }
+      wheels.sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
+      return wheels;
+    }),
+
+    getMyWheelOwnership: query((ctx) => {
+      const out: Record<string, true> = {};
+      for (const w of ctx.db.wheels.where("ownerId", ctx.auth.userId).all()) {
+        out[w.id] = true;
+      }
+      return out;
+    }),
+
+    getAccessibleEntries: query((ctx) => {
+      const ids = accessibleWheelIds(ctx);
+      const out: Entry[] = [];
+      for (const id of ids) {
+        for (const e of ctx.db.entries.where("wheelId", id).all()) {
+          out.push(rowToEntry(e));
+        }
+      }
+      out.sort((a, b) =>
+        a.wheelId === b.wheelId ? a.order - b.order : a.wheelId < b.wheelId ? -1 : 1
+      );
+      return out;
+    }),
+
+    getAccessibleSpins: query((ctx) => {
+      const ids = accessibleWheelIds(ctx);
+      const out: Spin[] = [];
+      for (const id of ids) {
+        for (const s of ctx.db.spinHistory.where("wheelId", id).all()) {
+          out.push(rowToSpin(s));
+        }
+      }
+      out.sort((a, b) => (a.timestamp > b.timestamp ? -1 : 1));
+      return out;
+    }),
+  },
   mutations: {},
 });
