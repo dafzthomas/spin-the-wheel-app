@@ -266,5 +266,52 @@ export default capsule({
         ctx.db.entries.delete(e.id);
       }
     }),
+
+    recordSpin: mutation((ctx: Ctx, wheelId: string, entryId: string) => {
+      const w = ctx.db.wheels.get(wheelId);
+      if (!w) return;
+      const role = roleFor(ctx, w as unknown as { ownerId: string; accessLevel: string });
+      if (role === "none") return;
+      const entry = ctx.db.entries.get(entryId);
+      if (!entry || entry.wheelId !== wheelId) return;
+      const winnerName = entry.name as string;
+      const newCount = unpadNum(entry.hitCount as string) + 1;
+      ctx.db.entries.update(entryId, { hitCount: padNum(newCount) });
+      ctx.db.spinHistory.insert({
+        wheelId,
+        winnerName,
+        entryId,
+        timestamp: new Date().toISOString(),
+      });
+    }),
+
+    undoLastSpin: mutation(
+      (ctx: Ctx, wheelId: string): { entryId: string; winnerName: string } | null => {
+        if (!isWheelOwner(ctx, wheelId)) return null;
+        const last = ctx.db.spinHistory
+          .where("wheelId", wheelId)
+          .orderBy("timestamp", "desc")
+          .limit(1)
+          .all();
+        if (last.length === 0) return null;
+        const row = last[0];
+        ctx.db.spinHistory.delete(row.id);
+        if (row.entryId) {
+          const e = ctx.db.entries.get(row.entryId as string);
+          if (e) {
+            const newCount = Math.max(0, unpadNum(e.hitCount as string) - 1);
+            ctx.db.entries.update(e.id, { hitCount: padNum(newCount) });
+          }
+        }
+        return { entryId: row.entryId as string, winnerName: row.winnerName as string };
+      }
+    ),
+
+    clearSpinHistory: mutation((ctx: Ctx, wheelId: string) => {
+      if (!isWheelOwner(ctx, wheelId)) return;
+      for (const h of ctx.db.spinHistory.where("wheelId", wheelId).all()) {
+        ctx.db.spinHistory.delete(h.id);
+      }
+    }),
   },
 });
