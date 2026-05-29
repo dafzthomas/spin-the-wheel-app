@@ -50,3 +50,5 @@ screenshot-*.png
 
 # Convex generated files
 convex/_generated/
+.lakebed/
+.env.lakebed.server
