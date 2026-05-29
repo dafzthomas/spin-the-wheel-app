@@ -2095,3 +2095,730 @@ Final hosted smoke test on the main-branch deploy.
 - **Mutation names:** `createWheel`, `updateWheel`, `deleteWheel`, `addEntries`, `removeEntry`, `shuffleEntries`, `resetHitCounts`, `clearEntries`, `recordSpin`, `undoLastSpin`, `clearSpinHistory` — matched in client `useMutation` calls.
 - **Open items called out in spec:** custom font fallback, guest→Google identity merge — both accepted as v0 trade-offs and documented; no plan task tries to solve them.
 - **Destructive actions gated:** Task 17 is the only destructive task and explicitly requires Task 16 verification before it runs.
+
+---
+
+# PLAN REVISION (2026-05-29, mid-execution)
+
+After completing Tasks 1–3, Task 4 hit a hard incompatibility with lakebed v0's actual type defs (`node_modules/lakebed/src/server.d.ts`):
+
+```ts
+export function query<T>(handler: (ctx: ServerContext) => T): ...
+export function useQuery<T>(name: string): T;  // client side, no args
+```
+
+**Queries take no args and `useQuery` accepts no args.** They are no-arg reactive subscriptions. Mutations CAN take args.
+
+The original Tasks 4–17 are **superseded** by Tasks 4R–17R below. The architecture changes:
+
+- All queries are no-arg. They return every row the current `ctx.auth.userId` is authorized to see.
+- Client-side filtering by URL slug is fine — N is small.
+- New table `wheelAccess` (userId, wheelId, slug) records "this user has visited this wheel". When a visitor lands on `/wheel/:slug`, the client calls `enterWheel(slug)` mutation once which inserts a `wheelAccess` row if missing. After that, the user's reactive queries include that wheel + its entries + its history.
+- The owner doesn't need a `wheelAccess` row — `getMyWheels` returns all wheels where `ownerId === userId`.
+- The `getAccessibleWheels` query returns the union: wheels owned + wheels the user has wheelAccess rows for.
+- `getAccessibleEntries` / `getAccessibleSpins` return entries/spins for any wheelId in the user's accessible-wheel set.
+
+This is the smallest change that preserves reactivity.
+
+
+## Task 4R: Add `wheelAccess` table to schema
+
+**Files:** Modify `server/index.ts` schema block.
+
+- [ ] Step 1: Edit the `schema:` object in `server/index.ts` to add `wheelAccess`:
+
+```ts
+schema: {
+  wheels: table({
+    slug: string(),
+    name: string(),
+    ownerId: string(),
+    accessLevel: string(),
+  }),
+  entries: table({
+    wheelId: string(),
+    name: string(),
+    hitCount: string(),
+    order: string(),
+  }),
+  spinHistory: table({
+    wheelId: string(),
+    winnerName: string(),
+    entryId: string(),
+    timestamp: string(),
+  }),
+  wheelAccess: table({
+    userId: string(),
+    wheelId: string(),
+    slug: string(),
+  }),
+},
+```
+
+- [ ] Step 2: `npx tsc --noEmit` (exit 0) and dev boot smoke (200).
+- [ ] Step 3: Commit: `git commit -am "feat: add wheelAccess table"`
+
+
+## Task 5R: Server queries (all no-arg)
+
+**Files:** Modify the `queries:` block in `server/index.ts`.
+
+Helper to build the set of wheelIds visible to the current user:
+
+```ts
+function accessibleWheelIds(ctx: Ctx): Set<string> {
+  const ids = new Set<string>();
+  for (const w of ctx.db.wheels.where("ownerId", ctx.auth.userId).all()) {
+    ids.add(w.id);
+  }
+  for (const a of ctx.db.wheelAccess.where("userId", ctx.auth.userId).all()) {
+    ids.add(a.wheelId);
+  }
+  return ids;
+}
+```
+
+Place it next to `roleFor` (above the `capsule({...})` call).
+
+Then replace the `queries:` block with:
+
+```ts
+queries: {
+  getAccessibleWheels: query((ctx) => {
+    const ids = accessibleWheelIds(ctx);
+    const wheels: Wheel[] = [];
+    for (const id of ids) {
+      const row = ctx.db.wheels.get(id);
+      if (row) wheels.push(rowToWheel(row));
+    }
+    wheels.sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
+    return wheels;
+  }),
+
+  getMyWheelOwnership: query((ctx) => {
+    const out: Record<string, true> = {};
+    for (const w of ctx.db.wheels.where("ownerId", ctx.auth.userId).all()) {
+      out[w.id] = true;
+    }
+    return out;
+  }),
+
+  getAccessibleEntries: query((ctx) => {
+    const ids = accessibleWheelIds(ctx);
+    const out: Entry[] = [];
+    for (const id of ids) {
+      for (const e of ctx.db.entries.where("wheelId", id).all()) {
+        out.push(rowToEntry(e));
+      }
+    }
+    out.sort((a, b) =>
+      a.wheelId === b.wheelId ? a.order - b.order : a.wheelId < b.wheelId ? -1 : 1
+    );
+    return out;
+  }),
+
+  getAccessibleSpins: query((ctx) => {
+    const ids = accessibleWheelIds(ctx);
+    const out: Spin[] = [];
+    for (const id of ids) {
+      for (const s of ctx.db.spinHistory.where("wheelId", id).all()) {
+        out.push(rowToSpin(s));
+      }
+    }
+    out.sort((a, b) => (a.timestamp > b.timestamp ? -1 : 1));
+    return out;
+  }),
+},
+```
+
+Verify: `npx tsc --noEmit` exit 0; dev boot 200.
+
+Commit: `git commit -am "feat: server queries — accessible wheels/entries/spins"`
+
+
+## Task 6R: Server mutations — wheel CRUD + enterWheel
+
+**Files:** Modify the `mutations:` block in `server/index.ts`.
+
+```ts
+mutations: {
+  createWheel: mutation((ctx: Ctx, name: string): string => {
+    const trimmed = name.trim().slice(0, 80);
+    const safeName = trimmed || "Untitled wheel";
+    let slug = generateSlug();
+    for (let i = 0; i < 5; i++) {
+      const exists = ctx.db.wheels.where("slug", slug).all().length > 0;
+      if (!exists) break;
+      slug = generateSlug();
+    }
+    ctx.db.wheels.insert({
+      slug,
+      name: safeName,
+      ownerId: ctx.auth.userId,
+      accessLevel: "view_and_spin",
+    });
+    return slug;
+  }),
+
+  enterWheel: mutation((ctx: Ctx, slug: string): string | null => {
+    const matches = ctx.db.wheels.where("slug", slug).all();
+    const wheel = matches[0];
+    if (!wheel) return null;
+    if (wheel.ownerId === ctx.auth.userId) return wheel.id;
+    const existing = ctx.db.wheelAccess
+      .where("userId", ctx.auth.userId)
+      .all()
+      .find((a) => a.wheelId === wheel.id);
+    if (!existing) {
+      ctx.db.wheelAccess.insert({
+        userId: ctx.auth.userId,
+        wheelId: wheel.id,
+        slug: wheel.slug,
+      });
+    }
+    return wheel.id;
+  }),
+
+  updateWheel: mutation(
+    (ctx: Ctx, wheelId: string, patch: { name?: string; accessLevel?: AccessLevel }) => {
+      const w = ctx.db.wheels.get(wheelId);
+      if (!w || w.ownerId !== ctx.auth.userId) return;
+      const next: { name?: string; accessLevel?: string } = {};
+      if (typeof patch.name === "string") {
+        const t = patch.name.trim().slice(0, 80);
+        if (t) next.name = t;
+      }
+      if (patch.accessLevel === "view_and_spin" || patch.accessLevel === "editable") {
+        next.accessLevel = patch.accessLevel;
+      }
+      if (Object.keys(next).length === 0) return;
+      ctx.db.wheels.update(wheelId, next);
+    }
+  ),
+
+  deleteWheel: mutation((ctx: Ctx, wheelId: string) => {
+    const w = ctx.db.wheels.get(wheelId);
+    if (!w || w.ownerId !== ctx.auth.userId) return;
+    for (const e of ctx.db.entries.where("wheelId", wheelId).all()) {
+      ctx.db.entries.delete(e.id);
+    }
+    for (const h of ctx.db.spinHistory.where("wheelId", wheelId).all()) {
+      ctx.db.spinHistory.delete(h.id);
+    }
+    for (const a of ctx.db.wheelAccess.where("wheelId", wheelId).all()) {
+      ctx.db.wheelAccess.delete(a.id);
+    }
+    ctx.db.wheels.delete(wheelId);
+  }),
+},
+```
+
+Verify: `npx tsc --noEmit` exit 0; dev boot 200.
+
+Commit: `git commit -am "feat: wheel CRUD + enterWheel mutations"`
+
+
+## Task 7R: Entry mutations + access helpers
+
+**Files:** Modify `server/index.ts`. Add helpers and append entries to `mutations:`.
+
+Add above `capsule({...})`, alongside `roleFor`:
+
+```ts
+function canEditWheel(ctx: Ctx, wheelId: string): boolean {
+  const w = ctx.db.wheels.get(wheelId);
+  if (!w) return false;
+  if (w.ownerId === ctx.auth.userId) return true;
+  return w.accessLevel === "editable";
+}
+
+function isWheelOwner(ctx: Ctx, wheelId: string): boolean {
+  const w = ctx.db.wheels.get(wheelId);
+  return !!w && w.ownerId === ctx.auth.userId;
+}
+```
+
+Append to `mutations:`:
+
+```ts
+addEntries: mutation((ctx: Ctx, wheelId: string, names: string[]) => {
+  if (!canEditWheel(ctx, wheelId)) return;
+  const existing = ctx.db.entries.where("wheelId", wheelId).all();
+  let nextOrder = existing.length;
+  for (const raw of names) {
+    const n = raw.trim().slice(0, 60);
+    if (!n) continue;
+    ctx.db.entries.insert({
+      wheelId,
+      name: n,
+      hitCount: padNum(0),
+      order: padNum(nextOrder++),
+    });
+  }
+}),
+
+removeEntry: mutation((ctx: Ctx, entryId: string) => {
+  const e = ctx.db.entries.get(entryId);
+  if (!e) return;
+  if (!canEditWheel(ctx, e.wheelId as string)) return;
+  ctx.db.entries.delete(entryId);
+}),
+
+shuffleEntries: mutation((ctx: Ctx, wheelId: string) => {
+  if (!canEditWheel(ctx, wheelId)) return;
+  const rows = ctx.db.entries.where("wheelId", wheelId).all();
+  const shuffled = [...rows];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  shuffled.forEach((row, idx) => {
+    ctx.db.entries.update(row.id, { order: padNum(idx) });
+  });
+}),
+
+resetHitCounts: mutation((ctx: Ctx, wheelId: string) => {
+  if (!isWheelOwner(ctx, wheelId)) return;
+  for (const e of ctx.db.entries.where("wheelId", wheelId).all()) {
+    ctx.db.entries.update(e.id, { hitCount: padNum(0) });
+  }
+}),
+
+clearEntries: mutation((ctx: Ctx, wheelId: string) => {
+  if (!isWheelOwner(ctx, wheelId)) return;
+  for (const e of ctx.db.entries.where("wheelId", wheelId).all()) {
+    ctx.db.entries.delete(e.id);
+  }
+}),
+```
+
+Verify and commit: `git commit -am "feat: entry mutations + access helpers"`
+
+
+## Task 8R: Spin history mutations
+
+**Files:** Modify `server/index.ts`. Append to `mutations:`.
+
+```ts
+recordSpin: mutation((ctx: Ctx, wheelId: string, entryId: string) => {
+  const w = ctx.db.wheels.get(wheelId);
+  if (!w) return;
+  const role = roleFor(ctx, w as { ownerId: string; accessLevel: string });
+  if (role === "none") return;
+  const entry = ctx.db.entries.get(entryId);
+  if (!entry || entry.wheelId !== wheelId) return;
+  const winnerName = entry.name as string;
+  const newCount = unpadNum(entry.hitCount as string) + 1;
+  ctx.db.entries.update(entryId, { hitCount: padNum(newCount) });
+  ctx.db.spinHistory.insert({
+    wheelId,
+    winnerName,
+    entryId,
+    timestamp: new Date().toISOString(),
+  });
+}),
+
+undoLastSpin: mutation(
+  (ctx: Ctx, wheelId: string): { entryId: string; winnerName: string } | null => {
+    if (!isWheelOwner(ctx, wheelId)) return null;
+    const last = ctx.db.spinHistory
+      .where("wheelId", wheelId)
+      .orderBy("timestamp", "desc")
+      .limit(1)
+      .all();
+    if (last.length === 0) return null;
+    const row = last[0];
+    ctx.db.spinHistory.delete(row.id);
+    if (row.entryId) {
+      const e = ctx.db.entries.get(row.entryId as string);
+      if (e) {
+        const newCount = Math.max(0, unpadNum(e.hitCount as string) - 1);
+        ctx.db.entries.update(e.id, { hitCount: padNum(newCount) });
+      }
+    }
+    return { entryId: row.entryId as string, winnerName: row.winnerName as string };
+  }
+),
+
+clearSpinHistory: mutation((ctx: Ctx, wheelId: string) => {
+  if (!isWheelOwner(ctx, wheelId)) return;
+  for (const h of ctx.db.spinHistory.where("wheelId", wheelId).all()) {
+    ctx.db.spinHistory.delete(h.id);
+  }
+}),
+```
+
+Verify; commit: `git commit -am "feat: spin history mutations"`
+
+
+## Task 9R: Client router + auth bar + page stubs
+
+Same as the original Task 7 from the superseded plan, with these adjustments:
+
+- `useQuery<T>(name)` is **no-arg** — client hook signature is `useQuery<T>(name: string): T`. Pass the query name only.
+- The `client/pages/Dashboard.tsx` and `client/pages/WheelPage.tsx` skeletons stay the same as the original Task 7 (just stubs).
+
+(Use the EXACT code from original Task 7, Steps 1–7, in the superseded plan above. Only the data-fetching change — no-arg `useQuery` — affects later tasks.)
+
+Commit: `git commit -am "feat: client router skeleton with auth bar + page stubs"`
+
+## Task 10R: Dashboard page (no-arg query model)
+
+**Files:** Replace `client/pages/Dashboard.tsx`.
+
+```tsx
+import { useState } from "preact/hooks";
+import { Link, useMutation, useNavigate, useQuery } from "lakebed/client";
+import type { Wheel } from "../../shared/types";
+
+export function Dashboard() {
+  const wheels = useQuery<Wheel[]>("getAccessibleWheels") ?? [];
+  const ownership = useQuery<Record<string, true>>("getMyWheelOwnership") ?? {};
+  const createWheel = useMutation<[name: string], string>("createWheel");
+  const deleteWheel = useMutation<[wheelId: string], void>("deleteWheel");
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  async function onCreate(e: Event) {
+    e.preventDefault();
+    if (creating) return;
+    setCreating(true);
+    try {
+      const slug = await createWheel(name.trim() || "New wheel");
+      setName("");
+      if (slug) navigate(`/wheel/${slug}`);
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <main className="max-w-3xl mx-auto px-6 py-10 w-full">
+      <h1 className="text-2xl font-semibold mb-6">Your wheels</h1>
+
+      <form onSubmit={onCreate} className="flex gap-2 mb-8">
+        <input
+          value={name}
+          onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)}
+          placeholder="Wheel name"
+          className="flex-1 border border-neutral-300 rounded px-3 py-2"
+        />
+        <button
+          type="submit"
+          disabled={creating}
+          className="bg-[#0076b8] text-white rounded px-4 py-2 font-medium disabled:opacity-50"
+        >
+          New wheel
+        </button>
+      </form>
+
+      {wheels.length === 0 ? (
+        <p className="text-neutral-500">No wheels yet. Create one above.</p>
+      ) : (
+        <ul className="divide-y divide-neutral-200 border border-neutral-200 rounded">
+          {wheels.map((w) => (
+            <li key={w.id} className="flex items-center justify-between px-4 py-3">
+              <Link to={`/wheel/${w.slug}`} className="font-medium hover:underline">{w.name}</Link>
+              {ownership[w.id] ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (confirm(`Delete "${w.name}"?`)) void deleteWheel(w.id);
+                  }}
+                  className="text-sm text-red-600 hover:underline"
+                >
+                  Delete
+                </button>
+              ) : (
+                <span className="text-xs text-neutral-400">shared</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}
+```
+
+Commit: `git commit -am "feat: dashboard — list/create/delete with no-arg queries"`
+
+
+## Task 11R: SpinWheel component
+
+Use the EXACT `client/components/SpinWheel.tsx` from the original Task 9 — no changes needed; it doesn't touch lakebed queries.
+
+Commit: `git commit -am "feat: SpinWheel 2D canvas component"`
+
+## Task 12R: Confetti component
+
+Use the EXACT `client/components/Confetti.tsx` from the original Task 10 — no changes.
+
+Commit: `git commit -am "feat: 2D canvas confetti overlay"`
+
+## Task 13R: Modal + Share + AccessLevelToggle
+
+Use the EXACT files from the original Task 11 (`WinnerModal.tsx`, `ShareButton.tsx`, `AccessLevelToggle.tsx`) — no changes.
+
+Commit: `git commit -am "feat: WinnerModal, ShareButton, AccessLevelToggle"`
+
+## Task 14R: NameList + SpinHistoryList
+
+Use the EXACT files from the original Task 12 — no changes.
+
+Commit: `git commit -am "feat: NameList and SpinHistoryList components"`
+
+
+## Task 15R: WheelPage — no-arg queries with client filtering
+
+**Files:** Replace `client/pages/WheelPage.tsx`.
+
+```tsx
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { Link, useMutation, useNavigate, useParams, useQuery } from "lakebed/client";
+import type { AccessLevel, Entry, Spin, Wheel } from "../../shared/types";
+import type { WheelEntry } from "../../shared/weighting";
+import { SpinWheel } from "../components/SpinWheel";
+import { Confetti } from "../components/Confetti";
+import { WinnerModal } from "../components/WinnerModal";
+import { NameList } from "../components/NameList";
+import { SpinHistoryList } from "../components/SpinHistoryList";
+import { ShareButton } from "../components/ShareButton";
+import { AccessLevelToggle } from "../components/AccessLevelToggle";
+
+export function WheelPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const wheels = useQuery<Wheel[]>("getAccessibleWheels") ?? [];
+  const ownership = useQuery<Record<string, true>>("getMyWheelOwnership") ?? {};
+  const allEntries = useQuery<Entry[]>("getAccessibleEntries") ?? [];
+  const allSpins = useQuery<Spin[]>("getAccessibleSpins") ?? [];
+
+  const enterWheel = useMutation<[slug: string], string | null>("enterWheel");
+  const updateWheel = useMutation<
+    [wheelId: string, patch: { name?: string; accessLevel?: AccessLevel }],
+    void
+  >("updateWheel");
+  const deleteWheel = useMutation<[wheelId: string], void>("deleteWheel");
+  const addEntries = useMutation<[wheelId: string, names: string[]], void>("addEntries");
+  const removeEntry = useMutation<[entryId: string], void>("removeEntry");
+  const shuffleEntries = useMutation<[wheelId: string], void>("shuffleEntries");
+  const resetHitCounts = useMutation<[wheelId: string], void>("resetHitCounts");
+  const clearEntries = useMutation<[wheelId: string], void>("clearEntries");
+  const recordSpin = useMutation<[wheelId: string, entryId: string], void>("recordSpin");
+  const undoLastSpin = useMutation<
+    [wheelId: string],
+    { entryId: string; winnerName: string } | null
+  >("undoLastSpin");
+  const clearSpinHistory = useMutation<[wheelId: string], void>("clearSpinHistory");
+
+  const navigate = useNavigate();
+  const [spinning, setSpinning] = useState(false);
+  const [winner, setWinner] = useState<WheelEntry | null>(null);
+  const [confettiRun, setConfettiRun] = useState(false);
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [redoStack, setRedoStack] = useState<{ entryId: string; winnerName: string }[]>([]);
+  const [enterAttempted, setEnterAttempted] = useState(false);
+  const [enterFailed, setEnterFailed] = useState(false);
+
+  const wheel = useMemo(() => wheels.find((w) => w.slug === slug) ?? null, [wheels, slug]);
+  const isOwner = !!wheel && !!ownership[wheel.id];
+  const canEdit = isOwner || (!!wheel && wheel.accessLevel === "editable");
+  const canSpin = !!wheel;
+
+  useEffect(() => {
+    if (wheel || enterAttempted) return;
+    setEnterAttempted(true);
+    void enterWheel(slug).then((id) => {
+      if (!id) setEnterFailed(true);
+    });
+  }, [slug, wheel, enterAttempted, enterWheel]);
+
+  const entries = useMemo(
+    () => (wheel ? allEntries.filter((e) => e.wheelId === wheel.id) : []),
+    [allEntries, wheel]
+  );
+  const spins = useMemo(
+    () =>
+      wheel
+        ? allSpins.filter((s) => s.wheelId === wheel.id).slice(0, 50)
+        : [],
+    [allSpins, wheel]
+  );
+  const wheelEntries = useMemo<WheelEntry[]>(
+    () => entries.map((e) => ({ id: e.id, name: e.name, hitCount: e.hitCount })),
+    [entries]
+  );
+
+  if (!wheel) {
+    if (enterFailed) {
+      return (
+        <main className="p-8">
+          <p>Wheel not found.</p>
+          <Link to="/" className="text-blue-600 underline">Go home</Link>
+        </main>
+      );
+    }
+    return <main className="p-8">Loading…</main>;
+  }
+
+  const winnerEntry = winner ? entries.find((e) => e.id === winner.id) : null;
+  const winnerHitCount = winnerEntry?.hitCount ?? 0;
+
+  return (
+    <main className="flex-1 px-6 py-6 grid lg:grid-cols-[1fr_360px] gap-6 max-w-6xl w-full mx-auto">
+      <section className="flex flex-col gap-4 min-w-0">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          {editingName ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (nameDraft.trim()) void updateWheel(wheel.id, { name: nameDraft.trim() });
+                setEditingName(false);
+              }}
+            >
+              <input
+                autoFocus
+                value={nameDraft}
+                onInput={(e) => setNameDraft((e.currentTarget as HTMLInputElement).value)}
+                onBlur={() => setEditingName(false)}
+                className="text-2xl font-semibold border-b border-neutral-300 focus:border-[#0076b8] outline-none"
+              />
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (isOwner) {
+                  setNameDraft(wheel.name);
+                  setEditingName(true);
+                }
+              }}
+              className="text-2xl font-semibold text-left"
+              disabled={!isOwner}
+            >
+              {wheel.name}
+            </button>
+          )}
+
+          <div className="flex items-center gap-2">
+            <ShareButton slug={wheel.slug} />
+            {isOwner ? (
+              <AccessLevelToggle
+                value={wheel.accessLevel}
+                onChange={(next) => void updateWheel(wheel.id, { accessLevel: next })}
+              />
+            ) : null}
+          </div>
+        </div>
+
+        <SpinWheel
+          entries={wheelEntries}
+          spinning={spinning}
+          canSpin={canSpin}
+          onSpinStart={() => {
+            setSpinning(true);
+            setWinner(null);
+          }}
+          onSpinEnd={async (w) => {
+            setSpinning(false);
+            setWinner(w);
+            setConfettiRun(true);
+            setRedoStack([]);
+            await recordSpin(wheel.id, w.id);
+          }}
+        />
+
+        <Confetti run={confettiRun} onDone={() => setConfettiRun(false)} />
+
+        <p className="text-center text-sm text-neutral-500">
+          {entries.length === 0
+            ? "Add names to spin"
+            : canSpin
+              ? "Click the wheel to spin"
+              : "You don't have access to spin"}
+        </p>
+      </section>
+
+      <aside className="flex flex-col gap-4">
+        <NameList
+          entries={entries}
+          canEdit={canEdit}
+          isOwner={isOwner}
+          onAdd={(names) => void addEntries(wheel.id, names)}
+          onRemove={(id) => void removeEntry(id)}
+          onShuffle={() => void shuffleEntries(wheel.id)}
+          onResetHits={() => void resetHitCounts(wheel.id)}
+          onClear={() => void clearEntries(wheel.id)}
+        />
+
+        <SpinHistoryList
+          spins={spins}
+          isOwner={isOwner}
+          canUndo={spins.length > 0}
+          canRedo={redoStack.length > 0}
+          onUndo={async () => {
+            const popped = await undoLastSpin(wheel.id);
+            if (popped) setRedoStack((s) => [...s, popped]);
+          }}
+          onRedo={async () => {
+            const last = redoStack[redoStack.length - 1];
+            if (!last || !last.entryId) return;
+            await recordSpin(wheel.id, last.entryId);
+            setRedoStack((s) => s.slice(0, -1));
+          }}
+          onClear={() => void clearSpinHistory(wheel.id)}
+        />
+
+        {isOwner ? (
+          <button
+            type="button"
+            onClick={async () => {
+              if (!confirm(`Delete "${wheel.name}"? This cannot be undone.`)) return;
+              await deleteWheel(wheel.id);
+              navigate("/");
+            }}
+            className="text-sm text-red-600 self-start"
+          >
+            Delete wheel
+          </button>
+        ) : null}
+      </aside>
+
+      <WinnerModal
+        winner={winner}
+        hitCount={winnerHitCount}
+        canRemove={canEdit && !!winnerEntry}
+        onSpinAgain={() => setWinner(null)}
+        onRemoveAndSpin={async () => {
+          if (!winnerEntry) return;
+          await removeEntry(winnerEntry.id);
+          setWinner(null);
+        }}
+        onClose={() => setWinner(null)}
+      />
+    </main>
+  );
+}
+```
+
+Verify with tsc + dev boot. Commit: `git commit -am "feat: WheelPage with no-arg queries + client-side slug filter"`
+
+
+## Task 16R: Local manual verification
+
+Same checklist as the original Task 14 — boot dev, click through dashboard + wheel page, confirm spin/undo/share/access toggle/delete behavior. Inspect with `npx lakebed db dump --port 3000`.
+
+## Task 17R: Anonymous deploy
+
+Same as original Task 15.
+
+## Task 18R: Claim + subdomain + redeploy
+
+Same as original Task 16.
+
+## Task 19R: Tear down Vercel + Convex
+
+Same as original Task 17. **Gated on Task 18R verification.**
+
