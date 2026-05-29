@@ -135,5 +135,74 @@ export default capsule({
       return out;
     }),
   },
-  mutations: {},
+  mutations: {
+    createWheel: mutation((ctx: Ctx, name: string): string => {
+      const trimmed = name.trim().slice(0, 80);
+      const safeName = trimmed || "Untitled wheel";
+      let slug = generateSlug();
+      for (let i = 0; i < 5; i++) {
+        const exists = ctx.db.wheels.where("slug", slug).all().length > 0;
+        if (!exists) break;
+        slug = generateSlug();
+      }
+      ctx.db.wheels.insert({
+        slug,
+        name: safeName,
+        ownerId: ctx.auth.userId,
+        accessLevel: "view_and_spin",
+      });
+      return slug;
+    }),
+
+    enterWheel: mutation((ctx: Ctx, slug: string): string | null => {
+      const matches = ctx.db.wheels.where("slug", slug).all();
+      const wheel = matches[0];
+      if (!wheel) return null;
+      if (wheel.ownerId === ctx.auth.userId) return wheel.id;
+      const existing = ctx.db.wheelAccess
+        .where("userId", ctx.auth.userId)
+        .all()
+        .find((a) => a.wheelId === wheel.id);
+      if (!existing) {
+        ctx.db.wheelAccess.insert({
+          userId: ctx.auth.userId,
+          wheelId: wheel.id,
+          slug: wheel.slug,
+        });
+      }
+      return wheel.id;
+    }),
+
+    updateWheel: mutation(
+      (ctx: Ctx, wheelId: string, patch: { name?: string; accessLevel?: AccessLevel }) => {
+        const w = ctx.db.wheels.get(wheelId);
+        if (!w || w.ownerId !== ctx.auth.userId) return;
+        const next: { name?: string; accessLevel?: string } = {};
+        if (typeof patch.name === "string") {
+          const t = patch.name.trim().slice(0, 80);
+          if (t) next.name = t;
+        }
+        if (patch.accessLevel === "view_and_spin" || patch.accessLevel === "editable") {
+          next.accessLevel = patch.accessLevel;
+        }
+        if (Object.keys(next).length === 0) return;
+        ctx.db.wheels.update(wheelId, next);
+      }
+    ),
+
+    deleteWheel: mutation((ctx: Ctx, wheelId: string) => {
+      const w = ctx.db.wheels.get(wheelId);
+      if (!w || w.ownerId !== ctx.auth.userId) return;
+      for (const e of ctx.db.entries.where("wheelId", wheelId).all()) {
+        ctx.db.entries.delete(e.id);
+      }
+      for (const h of ctx.db.spinHistory.where("wheelId", wheelId).all()) {
+        ctx.db.spinHistory.delete(h.id);
+      }
+      for (const a of ctx.db.wheelAccess.where("wheelId", wheelId).all()) {
+        ctx.db.wheelAccess.delete(a.id);
+      }
+      ctx.db.wheels.delete(wheelId);
+    }),
+  },
 });
